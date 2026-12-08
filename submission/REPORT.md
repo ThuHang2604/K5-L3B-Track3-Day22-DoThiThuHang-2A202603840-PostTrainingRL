@@ -2,7 +2,7 @@
 
 | Mục | Nội dung (kèm tệp, step hoặc ID làm nguồn) |
 |---|---|
-| 1 · Môi trường: link fork, commit, GPU (hoặc chỉ CPU), phiên bản Python và TRL | Fork: https://github.com/ThuHang2604/K5-L3B-Track3-Day22-DoThiThuHang-2A202603840-PostTrainingRL. Commit đánh giá held-out `69ae95f` (`CP4: evaluate heldout`). CPU: Python 3.12.16 (`results/preflight.json`). GPU: Tesla T4, Python 3.13.16, TRL 1.19.0, transformers 5.24.1, torch 2.14.1+cu130 khi train và sinh dev, 2.11.0+cu130 khi sinh held-out (`results/own/manifest.json`). |
+| 1 · Môi trường: link fork, commit, GPU (hoặc chỉ CPU), phiên bản Python và TRL | Fork: https://github.com/ThuHang2604/K5-L3B-Track3-Day22-DoThiThuHang-2A202603840-PostTrainingRL. Commit đánh giá held-out `69ae95f` (`CP4: evaluate heldout`). CPU: Python 3.12.16 (`results/preflight.json`). GPU: train GRPO/DAPO và sinh dev trên Google Colab (Tesla T4, Python 3.13.16, torch 2.14.1+cu130); sinh held-out trên Kaggle (Tesla T4, dùng 1 GPU; Python 3.13.16, torch 2.11.0+cu130). Cả hai: TRL 1.19.0, transformers 5.24.1 (`results/own/manifest.json`). |
 | 2 · Dữ liệu và calibration (240 ID, dự đoán zero-std) | 240 ID, mỗi họ 60; zero-std dự đoán DAPO 0,0277 so với GRPO 0,4227 (`results/calibration.json`). Chi tiết §2. |
 | 3 · Trace và 4 metric train của mỗi profile; so `frac_reward_zero_std` với dự đoán; giải thích rollout reuse | Trung bình `frac_reward_zero_std` 60 step: GRPO 0,625 (dự đoán 0,4227), DAPO 0,694 (dự đoán 0,0277). 5 step đầu: 0,35 và 0,025. Model học nhanh nên nhóm đồng điểm (gần như toàn đúng) chiếm đa số về cuối. Bảng metric, Dynamic Sampling và trace ở §3. |
 | 4 · Dev và threshold đã chọn; bảng ba checkpoint (base, GRPO, DAPO); CI; quyết định; một lỗi cụ thể theo ID; giới hạn của CI; giới hạn khi hai model khác nhau nhiều thứ cùng lúc | Held-out pass@1: base 0,5325, GRPO 0,9588, DAPO 0,9788 (200 bài × 4 mẫu). DAPO − GRPO +0,020, CI 95% [0,006; 0,035]. Quyết định **`ACCEPT_DAPO`** (`results/metrics.json`). Chi tiết §4. |
@@ -17,8 +17,10 @@ Mỗi kết quả định lượng bên dưới ghi nguồn, đơn vị và mẫ
 
 - Repo: fork public `ThuHang2604/K5-L3B-Track3-Day22-DoThiThuHang-2A202603840-PostTrainingRL`, nhánh `main`. Commit chấm là commit cuối có message `CP5: report`.
 - Phần CPU: laptop Windows, Python 3.12.16, `.venv` tạo bằng `python run.py setup`. `python run.py preflight` báo `CORE OK` (`results/preflight.json`).
-- Phần GPU: Colab, Tesla T4 (fp16), Python 3.13.16, TRL 1.19.0, transformers 5.24.1, peft 0.22.0, datasets 5.2.0, accelerate 1.16.0 (`results/own/manifest.json` → `train.*.hardware`). Máy cá nhân chỉ có GTX 1650 4 GB VRAM nên không dùng để train.
-- torch: 2.14.1+cu130 khi train và sinh dev, 2.11.0+cu130 khi sinh held-out (`generate.*.hardware`), do hai phiên Colab khác nhau. Ba checkpoint trên held-out được sinh trong cùng một phiên, nên so sánh giữa chúng không bị lệch môi trường.
+- Train GRPO/DAPO và sinh dev: Google Colab, Tesla T4 (fp16), Python 3.13.16, torch 2.14.1+cu130 (`results/own/manifest.json` → `train.*.hardware`, `generate.dev.hardware`).
+- Sinh held-out: Kaggle, Tesla T4 (fp16), Python 3.13.16, torch 2.11.0+cu130 (`generate.heldout.hardware`), do Colab hết GPU. Máy Kaggle chọn T4 x2 nhưng chỉ dùng 1 GPU (`CUDA_VISIBLE_DEVICES=0`).
+- Chung cho cả hai môi trường: TRL 1.19.0, transformers 5.24.1, peft 0.22.0, datasets 5.2.0, accelerate 1.16.0. Máy cá nhân chỉ có GTX 1650 4 GB VRAM nên không dùng để train.
+- torch khác nhau giữa dev và held-out vì hai nền tảng khác nhau. Ba checkpoint trên held-out được sinh trong cùng một phiên, nên so sánh giữa chúng không bị lệch môi trường.
 - Thời gian train 60 step: GRPO 977 giây, DAPO 1.346 giây (`train.*.wall_seconds`).
 - Commit đánh giá held-out: `69ae95f` (`CP4: evaluate heldout`), sau commit `CP4: lock protocol` (`4cee133`).
 
@@ -135,7 +137,7 @@ Ví dụ trong `restock-0200` (đáp án −206): mẫu đúng ghi `513 + 252 - 
 - Từ `failures_by_family`: `two_channels-0000`, checkpoint `base`, `sample_idx` 0, answer `619`, text `836 + 142 - 121 - 238 = 615` / `Đáp số: 615`. Biểu thức lập đúng nhưng cộng trừ sai: 836 + 142 − 121 − 238 = 619.
 - Lỗi còn lại ở model được nhận (từ `results/own/heldout.jsonl`): `two_channels-0031`, checkpoint `dapo`, `sample_idx` 0, answer `-82`, text `40 + 35 = 75` / `67 + 90 = 157` / `157 - 75 = 82` / `Đáp số: 82`. Model đảo thứ tự phép trừ (đề hỏi tổng nhập trừ tổng xuất, tức 75 − 157), nên sai dấu. Ba mẫu còn lại và greedy của bài này đúng.
 
-**Ghi chú quy trình:** held-out được sinh hai lần. Zip lần đầu thiếu mục `heldout` trong `manifest.json` nên `eval` từ chối chấm; không metric nào được tính từ tệp đó. Toàn bộ held-out được sinh lại với cùng protocol đã khóa, và số ở trên là của lần thứ hai.
+**Ghi chú quy trình:** held-out được sinh hai lần. Zip lần đầu thiếu mục `heldout` trong `manifest.json` nên `eval` từ chối chấm; không metric nào được tính từ tệp đó. Toàn bộ held-out được sinh lại trên Kaggle với cùng protocol đã khóa, và số ở trên là của lần thứ hai.
 
 **Giới hạn của CI:** bootstrap phân tầng theo họ chỉ lấy lại *bài*, coi 4 mẫu của mỗi bài là cố định. Nó không tính độ biến thiên do seed train hay seed sinh. Held-out chỉ có 2 họ × 100 bài, cùng kiểu số học với train, nên CI không nói được về các họ khác. Cận dưới của DAPO − GRPO (0,006) rất gần 0, và cả hai model đã gần trần điểm.
 
