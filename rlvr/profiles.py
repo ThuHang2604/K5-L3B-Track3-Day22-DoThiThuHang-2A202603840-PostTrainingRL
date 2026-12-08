@@ -1,5 +1,54 @@
 """Build default GRPO and DAPO trainer configuration."""
 
+import copy
+
+# Khóa hạ tầng chung, cùng tên và giá trị với tests/fixtures/cp3/profile_fields.json
+# (đặc tả của đề). Ghi thẳng trong code để runner GPU không phụ thuộc thư mục tests/.
+_SHARED = {
+    "beta": 0.0,
+    "chat_template_kwargs": {"enable_thinking": False},
+    "gradient_accumulation_steps": 4,
+    "gradient_checkpointing": True,
+    "importance_sampling_level": "token",
+    "learning_rate": 2e-05,
+    "logging_steps": 1,
+    "max_completion_length": 128,
+    "max_steps": 60,
+    "num_generations": 8,
+    "num_iterations": 2,
+    "optim": "adamw_torch",
+    "per_device_train_batch_size": 8,
+    "remove_unused_columns": False,
+    "report_to": "none",
+    "scale_rewards": "group",
+    "temperature": 0.8,
+    "top_k": 0,
+    "top_p": 1.0,
+    "use_vllm": False,
+}
+
+# Bốn khóa riêng của từng thuật toán.
+#  - GRPO: gộp loss theo completion ("grpo"), clip đối xứng [0.8, 1.2], không mask completion bị cắt.
+#  - DAPO: gộp theo token ("dapo"), Clip-Higher [0.8, 1.28] như bài báo DAPO,
+#          loại completion bị cắt khỏi loss (overlong filtering).
+_SPECIFIC = {
+    "grpo": {"loss_type": "grpo", "epsilon": 0.2, "epsilon_high": 0.2,
+             "mask_truncated_completions": False},
+    "dapo": {"loss_type": "dapo", "epsilon": 0.2, "epsilon_high": 0.28,
+             "mask_truncated_completions": True},
+}
+
+# Thứ tự khai báo trong rlvr/rewards.py.
+_REWARDS = {
+    "grpo": ("correctness_reward", "format_reward"),
+    "dapo": ("correctness_reward", "format_reward", "overlong_penalty"),
+}
+
+
+def _check_name(name) -> None:
+    if not isinstance(name, str) or name not in _SPECIFIC:
+        raise ValueError("name phải là grpo hoặc dapo.")
+
 
 def build_profile(name: str, out_dir: str, seed: int = 22) -> dict:
     """Trả dict mới chứa đúng kwargs GRPOConfig, xem slide 80–81.
@@ -21,13 +70,18 @@ def build_profile(name: str, out_dir: str, seed: int = 22) -> dict:
       mask_truncated_completions  bool; DAPO loại completion bị cắt khỏi loss
     Tên trường theo GRPOConfig của TRL 1.19.0.
     """
-    # Pseudo-code
-    # 1. Kiểm tra name, out_dir, seed -> ValueError.
-    # 2. config = bản sao các khóa chung trong tests/fixtures/cp3/profile_fields.json
-    # 3. Thêm output_dir, seed, fp16=False, bf16=False.
-    # 4. Thêm bốn khóa riêng theo name (loss_type, epsilon, epsilon_high,
-    #    mask_truncated_completions) theo những gì bạn hiểu về GRPO và DAPO.
-    raise NotImplementedError("TODO CP3: build_profile")
+    _check_name(name)
+    if not isinstance(out_dir, str) or not out_dir:
+        raise ValueError("out_dir phải là str khác rỗng.")
+    if type(seed) is not int or seed < 0:
+        raise ValueError("seed phải là int không âm.")
+    config = copy.deepcopy(_SHARED)
+    config.update(output_dir=out_dir, seed=seed, fp16=False, bf16=False)
+    config.update(copy.deepcopy(_SPECIFIC[name]))
+    batch = config["per_device_train_batch_size"] * config["gradient_accumulation_steps"]
+    if batch % config["num_generations"]:
+        raise ValueError("Batch sinh mỗi bước phải chia hết cho num_generations.")
+    return config
 
 
 def reward_setup(name: str) -> tuple[list[str], list[float]]:
@@ -39,8 +93,6 @@ def reward_setup(name: str) -> tuple[list[str], list[float]]:
     dài. Trọng số là float, cùng chỉ số với callback, và mọi callback có
     trọng số bằng nhau, 1.0.
     """
-    # Pseudo-code
-    # 1. Kiểm tra name -> ValueError.
-    # 2. names = các callback reward của profile, theo thứ tự trong rlvr/rewards.py
-    # 3. return names, [1.0] * len(names)
-    raise NotImplementedError("TODO CP3: reward_setup")
+    _check_name(name)
+    names = list(_REWARDS[name])
+    return names, [1.0] * len(names)
