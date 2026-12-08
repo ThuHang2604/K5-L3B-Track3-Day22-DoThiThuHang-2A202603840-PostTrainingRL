@@ -15,7 +15,7 @@ Mỗi kết quả định lượng bên dưới ghi nguồn, đơn vị và mẫ
 
 ## §1 · Môi trường
 
-- Repo: fork public `ThuHang2604/K5-L3B-Track3-Day22-DoThiThuHang-2A202603840-PostTrainingRL`, nhánh `main`. Commit chấm là commit cuối có message `CP5: report`.
+- Repo: fork public `ThuHang2604/K5-L3B-Track3-Day22-DoThiThuHang-2A202603840-PostTrainingRL`, nhánh `main`. Commit chấm là commit cuối cùng trên nhánh main trước hạn nộp.
 - Phần CPU: laptop Windows, Python 3.12.16, `.venv` tạo bằng `python run.py setup`. `python run.py preflight` báo `CORE OK` (`results/preflight.json`).
 - Train GRPO/DAPO và sinh dev: Google Colab, Tesla T4 (fp16), Python 3.13.16, torch 2.14.1+cu130 (`results/own/manifest.json` → `train.*.hardware`, `generate.dev.hardware`).
 - Sinh held-out: Kaggle, Tesla T4 (fp16), Python 3.13.16, torch 2.11.0+cu130 (`generate.heldout.hardware`), do Colab hết GPU. Máy Kaggle chọn T4 x2 nhưng chỉ dùng 1 GPU (`CUDA_VISIBLE_DEVICES=0`).
